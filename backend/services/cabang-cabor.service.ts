@@ -12,7 +12,7 @@ async function ensureNamaUnik(caborId: number, nama: string, excludeId?: string)
             && String(c.id) !== String(excludeId)
     );
     if (dup) {
-        throw new ValidationError(`Cabang "${nama}" sudah ada pada cabor ini.`);
+        throw new ValidationError(`Nomor pertandingan "${nama}" sudah ada pada cabang olahraga ini.`);
     }
 }
 
@@ -32,13 +32,13 @@ export const CabangCaborService = {
      */
     async create(caborId: string, data: { nama_cabang: string }) {
         if (!data.nama_cabang || data.nama_cabang.trim() === "") {
-            throw new ValidationError("Nama cabang (nama_cabang) wajib diisi.");
+            throw new ValidationError("Nama nomor pertandingan (nama_cabang) wajib diisi.");
         }
 
         // Pastikan cabor induk benar-benar ada (referensi FK)
         const cabor = await CaborRepository.findById(caborId);
         if (!cabor) {
-            throw new ValidationError("Cabor induk tidak ditemukan.");
+            throw new ValidationError("Cabang olahraga induk tidak ditemukan.");
         }
 
         const nama = data.nama_cabang.trim();
@@ -53,7 +53,7 @@ export const CabangCaborService = {
      */
     async update(id: string, data: { nama_cabang: string }) {
         if (!data.nama_cabang || data.nama_cabang.trim() === "") {
-            throw new ValidationError("Nama cabang (nama_cabang) wajib diisi.");
+            throw new ValidationError("Nama nomor pertandingan (nama_cabang) wajib diisi.");
         }
         const nama = data.nama_cabang.trim();
         const existing = await CabangCaborRepository.findById(id);

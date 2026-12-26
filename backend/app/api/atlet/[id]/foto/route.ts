@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AtletService } from "@/services/atlet.service";
 import { supabase } from "@/lib/supabase";
-import { getSession, unauthorizedResponse, forbiddenResponse } from "@/lib/auth";
+import { getSession, unauthorizedResponse } from "@/lib/auth";
 
 const BUCKET = "atlet-photos";
 const TTL_SECONDS = 300; // 5 menit — signed URL kedaluwarsa otomatis
@@ -27,11 +27,6 @@ export async function GET(
                 { status: "fail", message: "data atlet tidak ditemukan" },
                 { status: 404 }
             );
-        }
-
-        // Admin wilayah: hanya boleh melihat foto atlet di wilayahnya sendiri
-        if (session.role === "admin_wilayah" && atlet.kabupaten_kota !== session.region) {
-            return forbiddenResponse();
         }
 
         if (!atlet.foto_url) {

@@ -99,7 +99,7 @@ export const PrestasiService = {
         if (atlet?.cabor_id != null) {
             const cabangs = await CabangCaborRepository.findAll(String(atlet.cabor_id));
             if (cabangs && cabangs.length > 0 && !data.cabang_cabor_id) {
-                throw new ValidationError("Cabor atlet memiliki cabang — cabang cabor wajib diisi.");
+                throw new ValidationError("Cabang olahraga atlet memiliki nomor pertandingan — nomor pertandingan wajib diisi.");
             }
         }
 
@@ -174,7 +174,7 @@ export const PrestasiService = {
             if (atlet?.cabor_id != null) {
                 const cabangs = await CabangCaborRepository.findAll(String(atlet.cabor_id));
                 if (cabangs && cabangs.length > 0) {
-                    throw new ValidationError("Cabor atlet memiliki cabang — cabang cabor wajib diisi.");
+                    throw new ValidationError("Cabang olahraga atlet memiliki nomor pertandingan — nomor pertandingan wajib diisi.");
                 }
             }
         }

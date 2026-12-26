@@ -17,7 +17,7 @@ export async function GET(
         const session = await getSession(req);
         if (!session) return unauthorizedResponse();
         if (session.role !== "superadmin") {
-            return forbiddenResponse("Hanya super admin yang dapat melihat dampak penghapusan cabor.");
+            return forbiddenResponse("Hanya super admin yang dapat melihat dampak penghapusan cabang olahraga.");
         }
 
         const { id } = await params;
@@ -36,7 +36,7 @@ export async function GET(
         return NextResponse.json(
             {
                 status: "error",
-                message: "gagal menghitung dependensi cabor",
+                message: "gagal menghitung dependensi cabang olahraga",
                 error: error.message || error
             },
             { status: 500 }

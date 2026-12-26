@@ -12,14 +12,8 @@ export async function GET(req: Request) {
         const session = await getSession(req);
         if (!session) return unauthorizedResponse();
 
-        let region: string | undefined;
-        if (session.role === "admin_wilayah") {
-            region = session.region ?? undefined;
-        }
-
         const data = await DashboardService.getSummary({
-            region,
-            includeKepengurusan: session.role === "superadmin"
+            includeKepengurusan: true
         });
 
         return NextResponse.json(

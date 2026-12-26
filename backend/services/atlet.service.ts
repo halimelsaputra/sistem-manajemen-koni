@@ -15,7 +15,7 @@ async function ensureNamaUnik(nama: string, kabupatenKota: string, caborId: numb
             String(a.id) !== String(excludeId)
     );
     if (dup) {
-        throw new ValidationError(`Atlet "${nama}" sudah terdaftar pada cabor dan daerah yang sama.`);
+        throw new ValidationError(`Atlet "${nama}" sudah terdaftar pada cabang olahraga dan daerah yang sama.`);
     }
 }
 

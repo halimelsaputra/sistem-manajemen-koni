@@ -16,14 +16,9 @@ export async function GET(req: Request) {
 
         const { searchParams } = new URL(req.url);
         const search = searchParams.get("search") || undefined;
-        let kabupaten_kota = searchParams.get("kabupaten_kota") || undefined;
+        const kabupaten_kota = searchParams.get("kabupaten_kota") || undefined;
         const cabor_id = searchParams.get("cabor_id") || undefined;
         const pagination = parsePagination(searchParams);
-
-        // Admin wilayah: paksa filter ke wilayahnya — filter dari user diabaikan
-        if (session.role === "admin_wilayah") {
-            kabupaten_kota = session.region ?? undefined;
-        }
 
         const result = await AtletService.getAll({ search, kabupaten_kota, cabor_id }, pagination ?? undefined);
 
@@ -74,18 +69,6 @@ export async function POST(req: Request) {
         if (!session) return unauthorizedResponse();
 
         const body = await req.json();
-
-        // Admin wilayah: hanya boleh mendaftarkan atlet untuk wilayahnya sendiri
-        if (session.role === "admin_wilayah" && (body.kabupaten_kota || "").trim() !== session.region) {
-            return NextResponse.json(
-                {
-                    status: "fail",
-                    message: `Anda hanya dapat menambahkan atlet untuk wilayah ${session.region}.`
-                },
-                { status: 403 }
-            );
-        }
-
         const newAtlet = await AtletService.create(body);
 
         return NextResponse.json(

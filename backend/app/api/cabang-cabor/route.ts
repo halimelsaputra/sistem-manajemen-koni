@@ -19,7 +19,7 @@ export async function GET(req: Request) {
         return NextResponse.json(
             {
                 status: "success",
-                message: data && data.length > 0 ? "data cabang cabor berhasil diambil" : "tidak menemukan data cabang cabor",
+                message: data && data.length > 0 ? "data nomor pertandingan berhasil diambil" : "tidak menemukan data nomor pertandingan",
                 data: data ?? []
             },
             { status: 200 }
@@ -29,7 +29,7 @@ export async function GET(req: Request) {
         return NextResponse.json(
             {
                 status: "error",
-                message: "gagal mengambil data cabang cabor",
+                message: "gagal mengambil data nomor pertandingan",
                 error: error.message || error
             },
             { status: 500 }

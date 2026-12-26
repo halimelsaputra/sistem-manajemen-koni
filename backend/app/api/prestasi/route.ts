@@ -3,7 +3,6 @@ import { PrestasiService } from "@/services/prestasi.service";
 import { ValidationError } from "@/lib/errors";
 import { parsePagination, toPaginatedData, isPaginatedResult } from "@/lib/pagination";
 import { getSession, unauthorizedResponse } from "@/lib/auth";
-import { AtletService } from "@/services/atlet.service";
 
 /**
  * Endpoint GET /api/prestasi
@@ -21,14 +20,9 @@ export async function GET(req: Request) {
         const mendali = searchParams.get("mendali") || undefined;
         const tanggal = searchParams.get("tanggal") || undefined;
         const cabor_id = searchParams.get("cabor_id") || undefined;
-        let kabupaten_kota = searchParams.get("kabupaten_kota") || undefined;
+        const kabupaten_kota = searchParams.get("kabupaten_kota") || undefined;
         const search = searchParams.get("search") || undefined;
         const pagination = parsePagination(searchParams);
-
-        // Admin wilayah: paksa filter ke wilayahnya
-        if (session.role === "admin_wilayah") {
-            kabupaten_kota = session.region ?? undefined;
-        }
 
         const result = await PrestasiService.getAll(
             { atlet_id, tingkat_lomba, mendali, tanggal, cabor_id, kabupaten_kota, search },
@@ -82,21 +76,6 @@ export async function POST(req: Request) {
         if (!session) return unauthorizedResponse();
 
         const body = await req.json();
-
-        // Admin wilayah: hanya boleh mencatat prestasi untuk atlet di wilayahnya sendiri
-        if (session.role === "admin_wilayah") {
-            const atlet = await AtletService.getById(String(body.atlet_id));
-            if (!atlet || atlet.kabupaten_kota !== session.region) {
-                return NextResponse.json(
-                    {
-                        status: "fail",
-                        message: `Anda hanya dapat mencatat prestasi untuk atlet di wilayah ${session.region}.`
-                    },
-                    { status: 403 }
-                );
-            }
-        }
-
         const newPrestasi = await PrestasiService.create(body);
 
         return NextResponse.json(

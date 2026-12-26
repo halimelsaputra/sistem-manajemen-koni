@@ -16,7 +16,7 @@ export async function POST(
         const session = await getSession(req);
         if (!session) return unauthorizedResponse();
         if (session.role !== "superadmin") {
-            return forbiddenResponse("Hanya super admin yang dapat mengelola cabang cabor.");
+            return forbiddenResponse("Hanya super admin yang dapat mengelola nomor pertandingan.");
         }
 
         const { id } = await params;
@@ -26,7 +26,7 @@ export async function POST(
         return NextResponse.json(
             {
                 status: "success",
-                message: "data cabang cabor berhasil ditambahkan",
+                message: "data nomor pertandingan berhasil ditambahkan",
                 data: newCabang
             },
             { status: 201 }
@@ -45,7 +45,7 @@ export async function POST(
         return NextResponse.json(
             {
                 status: "error",
-                message: "gagal menambahkan data cabang cabor",
+                message: "gagal menambahkan data nomor pertandingan",
                 error: error.message || error
             },
             { status: 500 }

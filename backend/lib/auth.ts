@@ -10,19 +10,18 @@ const SECRET = process.env.AUTH_SECRET || "koni-aceh-session-secret-change-in-pr
 export const COOKIE_NAME = "auth_token";
 export const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 hari
 
-export type UserRole = "superadmin" | "admin_wilayah";
+export type UserRole = "superadmin";
 
 export type SessionUser = {
     uid: string;
     username: string;
     role: UserRole;
-    region: string | null; // kabupaten_kota — null untuk superadmin
+    region: null;
 };
 
 // ---------------------------------------------------------------------------
 // CATATAN: Modul ini HANYA memakai Web Crypto (kompatibel Node & Edge runtime)
-// sehingga aman diimpor dari middleware.ts. Hashing kata sandi (scrypt)
-// ada di lib/password.ts (Node-only).
+// sehingga aman diimpor dari middleware.ts.
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
@@ -82,6 +81,7 @@ export async function verifySessionToken(
         const payload = JSON.parse(new TextDecoder().decode(b64urlDecode(data)));
         if (!payload || typeof payload !== "object" || !payload.exp) return null;
         if (payload.exp < Math.floor(Date.now() / 1000)) return null; // kedaluwarsa
+        if (payload.role !== "superadmin") return null;
         return payload;
     } catch {
         return null;
@@ -110,8 +110,8 @@ export async function getSession(req: Request): Promise<SessionUser | null> {
     return {
         uid: payload.uid,
         username: payload.username,
-        role: payload.role,
-        region: payload.region ?? null,
+        role: "superadmin",
+        region: null,
     };
 }
 

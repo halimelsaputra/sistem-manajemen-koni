@@ -21,7 +21,7 @@ export async function GET(req: Request) {
         return NextResponse.json(
             {
                 status: "success",
-                message: data && data.length > 0 ? "data cabor berhasil diambil" : "tidak menemukan data cabor",
+                message: data && data.length > 0 ? "data cabang olahraga berhasil diambil" : "tidak menemukan data cabang olahraga",
                 data: data ?? []
             },
             { status: 200 }
@@ -31,7 +31,7 @@ export async function GET(req: Request) {
         return NextResponse.json(
             {
                 status: "error",
-                message: "gagal mengambil data cabor",
+                message: "gagal mengambil data cabang olahraga",
                 error: error.message || error
             },
             { status: 500 }
@@ -58,7 +58,7 @@ export async function POST(req: Request) {
         return NextResponse.json(
             {
                 status: "success",
-                message: "data cabor berhasil ditambahkan",
+                message: "data cabang olahraga berhasil ditambahkan",
                 data: newCabor
             },
             { status: 201 }
@@ -77,7 +77,7 @@ export async function POST(req: Request) {
         return NextResponse.json(
             {
                 status: "error",
-                message: "gagal menambahkan data cabor",
+                message: "gagal menambahkan data cabang olahraga",
                 error: error.message || error
             },
             { status: 500 }

@@ -17,7 +17,7 @@ export async function PUT(
         const session = await getSession(req);
         if (!session) return unauthorizedResponse();
         if (session.role !== "superadmin") {
-            return forbiddenResponse("Hanya super admin yang dapat mengelola cabang cabor.");
+            return forbiddenResponse("Hanya super admin yang dapat mengelola nomor pertandingan.");
         }
 
         const { id, cabangId } = await params;
@@ -29,7 +29,7 @@ export async function PUT(
             return NextResponse.json(
                 {
                     status: "fail",
-                    message: "data cabang cabor tidak ditemukan untuk cabor ini"
+                    message: "data nomor pertandingan tidak ditemukan untuk cabang olahraga ini"
                 },
                 { status: 404 }
             );
@@ -42,7 +42,7 @@ export async function PUT(
             return NextResponse.json(
                 {
                     status: "fail",
-                    message: "data cabang cabor tidak ditemukan"
+                    message: "data nomor pertandingan tidak ditemukan"
                 },
                 { status: 404 }
             );
@@ -51,7 +51,7 @@ export async function PUT(
         return NextResponse.json(
             {
                 status: "success",
-                message: "data cabang cabor berhasil diperbarui",
+                message: "data nomor pertandingan berhasil diperbarui",
                 data: updated
             },
             { status: 200 }
@@ -70,7 +70,7 @@ export async function PUT(
         return NextResponse.json(
             {
                 status: "error",
-                message: "gagal memperbarui data cabang cabor",
+                message: "gagal memperbarui data nomor pertandingan",
                 error: error.message || error
             },
             { status: 500 }
@@ -91,7 +91,7 @@ export async function DELETE(
         const session = await getSession(req);
         if (!session) return unauthorizedResponse();
         if (session.role !== "superadmin") {
-            return forbiddenResponse("Hanya super admin yang dapat mengelola cabang cabor.");
+            return forbiddenResponse("Hanya super admin yang dapat mengelola nomor pertandingan.");
         }
 
         const { id, cabangId } = await params;
@@ -103,7 +103,7 @@ export async function DELETE(
             return NextResponse.json(
                 {
                     status: "fail",
-                    message: "data cabang cabor tidak ditemukan untuk cabor ini"
+                    message: "data nomor pertandingan tidak ditemukan untuk cabang olahraga ini"
                 },
                 { status: 404 }
             );
@@ -115,7 +115,7 @@ export async function DELETE(
             return NextResponse.json(
                 {
                     status: "fail",
-                    message: "data cabang cabor tidak ditemukan"
+                    message: "data nomor pertandingan tidak ditemukan"
                 },
                 { status: 404 }
             );
@@ -124,7 +124,7 @@ export async function DELETE(
         return NextResponse.json(
             {
                 status: "success",
-                message: "data cabang cabor berhasil dihapus",
+                message: "data nomor pertandingan berhasil dihapus",
                 data: result
             },
             { status: 200 }
@@ -134,7 +134,7 @@ export async function DELETE(
         return NextResponse.json(
             {
                 status: "error",
-                message: "gagal menghapus data cabang cabor",
+                message: "gagal menghapus data nomor pertandingan",
                 error: error.message || error
             },
             { status: 500 }

@@ -23,7 +23,7 @@ export async function GET(
             return NextResponse.json(
                 {
                     status: "fail",
-                    message: "data cabor tidak ditemukan"
+                    message: "data cabang olahraga tidak ditemukan"
                 },
                 { status: 404 }
             );
@@ -32,7 +32,7 @@ export async function GET(
         return NextResponse.json(
             {
                 status: "success",
-                message: "data cabor berhasil diambil",
+                message: "data cabang olahraga berhasil diambil",
                 data: data
             },
             { status: 200 }
@@ -42,7 +42,7 @@ export async function GET(
         return NextResponse.json(
             {
                 status: "error",
-                message: "gagal mendapatkan data cabor",
+                message: "gagal mendapatkan data cabang olahraga",
                 error: error.message || error
             },
             { status: 500 }
@@ -73,7 +73,7 @@ export async function PUT(
         return NextResponse.json(
             {
                 status: "success",
-                message: "data cabor berhasil diperbarui",
+                message: "data cabang olahraga berhasil diperbarui",
                 data: updatedCabor
             },
             { status: 200 }
@@ -92,7 +92,7 @@ export async function PUT(
         return NextResponse.json(
             {
                 status: "error",
-                message: "gagal memperbarui data cabor",
+                message: "gagal memperbarui data cabang olahraga",
                 error: error.message || error
             },
             { status: 500 }
@@ -125,14 +125,14 @@ export async function DELETE(
             return NextResponse.json(
                 {
                     status: "fail",
-                    message: "data cabor tidak ditemukan"
+                    message: "data cabang olahraga tidak ditemukan"
                 },
                 { status: 404 }
             );
         }
 
         const body = await req.json().catch(() => ({}));
-        const guardError = validateConfirmPhrase(body?.confirmText, `hapus cabor ${existing.nama_cabor}`);
+        const guardError = validateConfirmPhrase(body?.confirmText, `hapus cabang olahraga ${existing.nama_cabor}`);
         if (guardError) {
             return NextResponse.json(
                 {
@@ -149,7 +149,7 @@ export async function DELETE(
             return NextResponse.json(
                 {
                     status: "fail",
-                    message: "data cabor tidak ditemukan"
+                    message: "data cabang olahraga tidak ditemukan"
                 },
                 { status: 404 }
             );
@@ -160,14 +160,14 @@ export async function DELETE(
         if (kepengurusan) parts.push(`${kepengurusan} SK`);
         if (atlet) parts.push(`${atlet} atlet`);
         if (prestasi) parts.push(`${prestasi} prestasi`);
-        if (cabang) parts.push(`${cabang} cabang cabor`);
+        if (cabang) parts.push(`${cabang} nomor pertandingan`);
 
         return NextResponse.json(
             {
                 status: "success",
                 message: parts.length > 0
-                    ? `data cabor berhasil dihapus (beserta ${parts.join(", ")} terkait)`
-                    : "data cabor berhasil dihapus",
+                    ? `data cabang olahraga berhasil dihapus (beserta ${parts.join(", ")} terkait)`
+                    : "data cabang olahraga berhasil dihapus",
                 data: result
             },
             { status: 200 }
@@ -177,7 +177,7 @@ export async function DELETE(
         return NextResponse.json(
             {
                 status: "error",
-                message: "gagal menghapus data cabor",
+                message: "gagal menghapus data cabang olahraga",
                 error: error.message || error
             },
             { status: 500 }

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { AtletRepository } from "@/repositories/atlet.repository";
-import { AtletService } from "@/services/atlet.service";
-import { getSession, unauthorizedResponse, forbiddenResponse } from "@/lib/auth";
+import { getSession, unauthorizedResponse } from "@/lib/auth";
 
 /**
  * Endpoint GET /api/atlet/[id]/dependencies
@@ -18,14 +17,6 @@ export async function GET(
         if (!session) return unauthorizedResponse();
 
         const { id } = await params;
-
-        // Admin wilayah hanya boleh menghitung dampak untuk atlet di wilayahnya sendiri
-        if (session.role === "admin_wilayah") {
-            const atlet = await AtletService.getById(id);
-            if (!atlet || atlet.kabupaten_kota !== session.region) {
-                return forbiddenResponse();
-            }
-        }
         const prestasi = await AtletRepository.countPrestasi(id);
 
         return NextResponse.json(
