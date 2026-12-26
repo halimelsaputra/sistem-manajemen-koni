@@ -4,7 +4,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { 
   AlertTriangle, 
-  MapPin, 
   Medal 
 } from 'lucide-react';
 import { 
@@ -120,11 +119,6 @@ export default function DashboardPage() {
 
   const [timeFilter, setTimeFilter] = useState<'1BLN' | '3BLN' | '1TH' | '3TH' | 'Maks'>('Maks');
 
-  // Peran & wilayah pengguna yang login — admin wilayah hanya melihat data wilayahnya sendiri
-  const [userRole, setUserRole] = useState<'superadmin' | 'admin_wilayah' | null>(null);
-  const [userRegion, setUserRegion] = useState<string | null>(null);
-  const isRegionalAdmin = userRole === 'admin_wilayah';
-
   // Deteksi layar mobile — di mobile peta disembunyikan, hanya daftar wilayah yang ditampilkan
   const [isMobile, setIsMobile] = useState(false);
 
@@ -150,7 +144,7 @@ export default function DashboardPage() {
           .filter((w: any) => !w.is_expired && w.days_remaining >= 0 && w.days_remaining <= 90)
           .map((w: any) => ({
             id: w.id,
-            cabor: w.cabor || 'Unknown Cabor',
+            cabor: w.cabor || 'Unknown Cabang Olahraga',
             nomor_sk: w.nomor_sk,
             days_remaining: w.days_remaining,
           }))
@@ -166,17 +160,6 @@ export default function DashboardPage() {
       .then(data => {
         const arr = Array.isArray(data) ? data : data.data || [];
         setPrestasiList(arr);
-      })
-      .catch(console.error);
-
-    // Muat peran pengguna — menentukan tampilan (peta hanya untuk super admin)
-    fetch('/api/auth/me')
-      .then(res => (res.ok ? res.json() : null))
-      .then(d => {
-        if (d?.data) {
-          setUserRole(d.data.role);
-          setUserRegion(d.data.region ?? null);
-        }
       })
       .catch(console.error);
 
@@ -299,12 +282,6 @@ export default function DashboardPage() {
     }).sort((a, b) => b.total_emas - a.total_emas);
   }, [dashboardData]);
 
-  // Wilayah milik admin wilayah (dipakai untuk kartu ringkasan tanpa peta)
-  const myRegion = useMemo(
-    () => (userRegion ? mappedRegions.find(r => r.kabupaten_kota === userRegion) : undefined),
-    [mappedRegions, userRegion]
-  );
-
   // Jika wilayah sudah dipilih sebelum data API tiba, sinkronkan jumlah medali dari data terbaru.
   // Pola resmi React: adjust state during render (tanpa useEffect) agar tidak cascading render.
   const updatedRegion = activeRegion && dashboardData
@@ -393,9 +370,7 @@ export default function DashboardPage() {
       <div>
         <h1 className="text-2xl font-extrabold text-gray-900 tracking-tight">Dashboard</h1>
         <p className="text-sm text-gray-500 mt-0.5">
-          {isRegionalAdmin
-            ? `Ringkasan aktivitas dan statistik wilayah ${userRegion || 'Anda'}.`
-            : 'Ringkasan aktivitas dan statistik sistem.'}
+          Ringkasan aktivitas dan statistik sistem.
         </p>
       </div>
 
@@ -412,41 +387,6 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      {/* Admin wilayah: ringkasan wilayah sendiri (tanpa peta) */}
-      {isRegionalAdmin ? (
-        <Card className="p-5 animate-slide-in-up transition-all duration-300 ease-out hover:shadow-xl hover:scale-[1.01] shadow-lg">
-          <div className="flex items-center gap-3 pb-4 border-b border-gray-100 mb-5">
-            <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 text-[#dc2626] flex items-center justify-center shrink-0">
-              <MapPin className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-[10px] text-gray-500 font-extrabold uppercase tracking-wider">Wilayah Anda</div>
-              <div className="text-xl font-black text-gray-900">{userRegion || '—'}</div>
-            </div>
-          </div>
-          <div className="grid grid-cols-3 gap-3 sm:gap-4 text-center">
-            {[
-              { label: 'Emas', value: myRegion?.total_emas ?? 0, icon: 'text-amber-400' },
-              { label: 'Perak', value: myRegion?.total_perak ?? 0, icon: 'text-slate-300' },
-              { label: 'Perunggu', value: myRegion?.total_perunggu ?? 0, icon: 'text-orange-700' },
-            ].map((m) => (
-              <div key={m.label} className="bg-gray-50 border border-gray-200 rounded-xl p-4">
-                <Medal className={`w-5 h-5 mx-auto mb-1 ${m.icon}`} />
-                <div className="text-xs font-bold text-gray-500">{m.label}</div>
-                <div className="text-2xl sm:text-3xl font-black text-gray-900">{m.value}</div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      ) : userRole === null ? (
-        /* Peran belum dimuat — skeleton loading agar peta tidak "flash" sesaat untuk admin wilayah */
-<Card className="relative overflow-hidden h-[520px] sm:h-[620px] lg:h-[720px] animate-slide-in-up">
-          <div className="w-full h-full bg-gray-100 animate-pulse flex flex-col items-center justify-center gap-2 text-gray-500 font-medium">
-            <div className="w-6 h-6 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
-            <span>Memuat Dashboard...</span>
-          </div>
-        </Card>
-      ) : (
       <Card className="relative overflow-hidden h-[700px] sm:h-[800px] lg:h-[720px] animate-slide-in-up transition-all duration-300 ease-out hover:shadow-xl hover:scale-[1.01] shadow-lg max-lg:bg-transparent max-lg:shadow-none max-lg:rounded-none">
         {/* Map — hanya desktop; di mobile peta dihilangkan (tidak dimount) */}
         {!isMobile && (
@@ -511,7 +451,6 @@ export default function DashboardPage() {
           </div>
         </div>
       </Card>
-      )}
 
       {/* Tren Performa Medali Tahunan */}
 <Card className="p-5 transition-all duration-300 ease-out hover:shadow-xl hover:scale-[1.01] shadow-lg">
@@ -534,8 +473,8 @@ export default function DashboardPage() {
         </div>
       </Card>
 
-      {/* EWS — khusus super admin (arsip SK bersifat provinsi) */}
-      {userRole === 'superadmin' && <Card className="p-5 transition-all duration-300 ease-out hover:shadow-xl hover:scale-[1.01] shadow-lg">
+      {/* EWS — peringatan SK kedaluwarsa */}
+      <Card className="p-5 transition-all duration-300 ease-out hover:shadow-xl hover:scale-[1.01] shadow-lg">
         <div className="flex items-center space-x-2 pb-3 mb-3 border-b border-gray-100">
           <AlertTriangle className="w-5 h-5 text-[#dc2626] shrink-0" />
           <div>
@@ -569,7 +508,7 @@ export default function DashboardPage() {
         )}
 
 
-      </Card>}
+      </Card>
     </div>
   );
 }

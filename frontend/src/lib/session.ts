@@ -13,8 +13,8 @@ export const COOKIE_NAME = 'auth_token';
 export type SessionUser = {
   uid: string;
   username: string;
-  role: 'superadmin' | 'admin_wilayah';
-  region: string | null;
+  role: 'superadmin';
+  region: null;
 };
 
 function b64urlDecode(str: string): ArrayBuffer {
@@ -49,12 +49,13 @@ export async function verifySessionToken(token: string): Promise<SessionUser | n
     const payload = JSON.parse(new TextDecoder().decode(b64urlDecode(data)));
     if (!payload || typeof payload !== 'object' || !payload.exp) return null;
     if (payload.exp < Math.floor(Date.now() / 1000)) return null; // kedaluwarsa
+    if (payload.role !== 'superadmin') return null;
 
     return {
       uid: payload.uid,
       username: payload.username,
-      role: payload.role,
-      region: payload.region ?? null,
+      role: 'superadmin',
+      region: null,
     };
   } catch {
     return null;

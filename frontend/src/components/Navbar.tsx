@@ -1,6 +1,6 @@
 'use client'
 
-import { LayoutDashboard, Trophy, Home, LogOut, X, Menu, KeyRound } from 'lucide-react'
+import { LayoutDashboard, Trophy, Home, LogOut, X, Menu } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
@@ -21,44 +21,14 @@ const menuItems: MenuItem[] = [
 ]
 
 const generalItems = [
-  { icon: KeyRound, label: 'Pengaturan Admin', href: '/pengaturan', superOnly: true },
   { icon: LogOut, label: 'Keluar', href: '/logout' },
 ]
-
-type SessionUser = {
-  username: string
-  role: 'superadmin' | 'admin_wilayah'
-  region: string | null
-}
 
 export default function Navbar({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(true) // kolaps di desktop (lg+)
   const [mobileOpen, setMobileOpen] = useState(false)  // drawer di mobile (<lg)
-  const [user, setUser] = useState<SessionUser | null>(null)
   const pathname = usePathname()
   const [prevPathname, setPrevPathname] = useState(pathname)
-
-  // Muat informasi pengguna yang login (peran & wilayah) — dipakai untuk
-  // menyembunyikan menu yang tidak diizinkan & menampilkan badge pengguna.
-  // Dep [pathname]: sesi di-refetch setiap pindah halaman. Ini penting karena
-  // setelah login, router.push('/') TIDAK me-remount Navbar (layout persisten),
-  // sehingga tanpa refetch peran super admin tidak pernah terdeteksi →
-  // menu SK & Pengaturan Admin hilang sampai halaman di-refresh manual.
-  useEffect(() => {
-    let cancelled = false;
-    fetch('/api/auth/me')
-      .then(async (res) => {
-        if (!res.ok) {
-          if (window.location.pathname !== '/login') window.location.href = '/login';
-          return null;
-        }
-        const data = await res.json();
-        return data?.data ?? null;
-      })
-      .then((u) => { if (!cancelled) setUser(u); })
-      .catch(console.error);
-    return () => { cancelled = true; };
-  }, [pathname]);
 
   // Tutup drawer mobile saat pindah halaman (termasuk tombol back/forward browser).
   // Pola resmi React: sesuaikan state saat render, bukan di dalam effect.
@@ -79,12 +49,6 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
   if (pathname === '/login') {
     return <>{children}</>;
   }
-
-  // Menu Kepengurusan (arsip SK provinsi) hanya untuk super admin
-  const visibleMenuItems =
-    user?.role === 'superadmin'
-      ? menuItems
-      : menuItems.filter((m) => m.href !== '/management')
 
   const handleLogout = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -195,7 +159,7 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
               sidebarOpen ? "opacity-100" : "opacity-0"
             )}>Menu</p>
             <nav className="space-y-0.5">
-              {visibleMenuItems.map((item) => {
+              {menuItems.map((item) => {
                 const isActive = pathname === item.href
                 const children = item.children
                 const isChildActive = children?.some((c) => pathname === c.href)
@@ -254,9 +218,7 @@ export default function Navbar({ children }: { children: React.ReactNode }) {
               sidebarOpen ? "opacity-100" : "opacity-0"
             )}>General</p>
             <nav className="space-y-0.5">
-              {generalItems
-                .filter((item) => !item.superOnly || user?.role === 'superadmin')
-                .map((item) => {
+              {generalItems.map((item) => {
                 // 'Keluar' bukan navigasi — pakai <button> (bukan <Link>) agar Next.js
                 // tidak melakukan prefetch ke /logout yang tidak ada (404 di console).
                 if (item.label === 'Keluar') {

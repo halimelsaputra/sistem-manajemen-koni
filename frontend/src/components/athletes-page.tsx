@@ -78,8 +78,8 @@ interface DeleteTarget {
 // Jumlah rekor per halaman (dipakai di fetch & footer pagination)
 const PAGE_SIZE = 20;
 
-// Opsi penanda "belum pilih" pada dropdown cabang (cabor yang punya cabang → cabang WAJIB diisi)
-const CABANG_PLACEHOLDER = '— Pilih Cabang —';
+// Opsi penanda "belum pilih" pada dropdown nomor pertandingan (cabang olahraga yang punya nomor pertandingan → WAJIB diisi)
+const CABANG_PLACEHOLDER = '— Pilih Nomor Pertandingan —';
 
 // Format tanggal DB (YYYY-MM-DD) → tampilan Indonesia (mis. 15 Jan 2024)
 const formatTanggal = (t?: string): string => {
@@ -99,7 +99,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
   const [cabangList, setCabangList] = useState<CabangCabor[]>([]);
 
   // Filter state
-  const [filterCabor, setFilterCabor] = useState('Semua Cabor');
+  const [filterCabor, setFilterCabor] = useState('Semua Cabang Olahraga');
   const [filterDaerah, setFilterDaerah] = useState('Semua Daerah');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -124,11 +124,11 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
   const [newAtletFotoFile, setNewAtletFotoFile] = useState<File | null>(null);
   const [newAtletFotoPreview, setNewAtletFotoPreview] = useState('');
   const [newAtletFotoUrl, setNewAtletFotoUrl] = useState(''); // path foto existing (saat edit)
-  
+
   const [newCaborNama, setNewCaborNama] = useState('');
   const [newCabangNama, setNewCabangNama] = useState('');
-  // Cabang cabor (sub-cabang, mis. Renang → "Renang 200 meter")
-  const [selectedCabang, setSelectedCabang] = useState('Tanpa Cabang');
+  // Nomor pertandingan (sub-kategori cabang olahraga, mis. Renang → "Renang 200 meter")
+  const [selectedCabang, setSelectedCabang] = useState('Tanpa Nomor Pertandingan');
   // Daftar sementara cabang saat menambah cabor baru (belum punya id karena cabor belum dibuat)
   const [tempCabangNames, setTempCabangNames] = useState<string[]>([]);
   // Edit nama cabang yang sedang berlangsung (null = tidak ada yang diedit)
@@ -152,6 +152,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
 
   // Lihat (view) atlet — modal biodata + riwayat prestasi
   const [viewingAtlet, setViewingAtlet] = useState<Atlet | null>(null);
+  const [closingViewingAtlet, setClosingViewingAtlet] = useState(false);
   const [viewingAtletPrestasi, setViewingAtletPrestasi] = useState<Prestasi[]>([]);
   const [viewingAtletLoading, setViewingAtletLoading] = useState(false);
 
@@ -163,6 +164,8 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
 
   // Penjaga race saat mengambil dampak cascade (sama pola dengan requestSeq)
   const deleteSeq = useRef(0);
+  // Penjaga race saat membuka modal detail atlet & memuat riwayat prestasinya
+  const viewAtletSeq = useRef(0);
 
   const [mounted, setMounted] = useState(false);
 
@@ -178,16 +181,21 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
 
   // Filter tabel manajemen (client-side)
   const [atletSearch, setAtletSearch] = useState('');
-  const [atletFilterCabor, setAtletFilterCabor] = useState('Semua Cabor');
+  const [atletFilterCabor, setAtletFilterCabor] = useState('Semua Cabang Olahraga');
   const [atletFilterDaerah, setAtletFilterDaerah] = useState('Semua Daerah');
   const [caborSearch, setCaborSearch] = useState('');
 
-  // Peran & wilayah pengguna yang login — menentukan pembatasan akses
-  const [userRole, setUserRole] = useState<'superadmin' | 'admin_wilayah' | null>(null);
-  const [userRegion, setUserRegion] = useState<string | null>(null);
-
   // Penjaga race condition: respons basi dari request lama diabaikan
   const requestSeq = useRef(0);
+
+  // Turunkan parameter primitif agar loadPrestasi tidak ikut refetch saat caborList
+  // baru selesai dimuat.
+  const selectedCaborId =
+    filterCabor !== 'Semua Cabang Olahraga'
+      ? (caborList.find(c => c.nama_cabor === filterCabor)?.id ?? null)
+      : null;
+  const effectiveDaerahParam =
+    filterDaerah === 'Semua Daerah' ? null : filterDaerah;
 
   const fetchCabor = () => fetch('/api/cabor').then(res => res.json()).then(data => {
     const arr = Array.isArray(data) ? data : data.data || [];
@@ -220,11 +228,8 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
     params.set('page', String(page));
     params.set('pageSize', String(PAGE_SIZE));
     if (searchQuery.trim()) params.set('search', searchQuery.trim());
-    if (filterCabor !== 'Semua Cabor') {
-      const selCabor = caborList.find(c => c.nama_cabor === filterCabor);
-      if (selCabor) params.set('cabor_id', String(selCabor.id));
-    }
-    if (filterDaerah !== 'Semua Daerah') params.set('kabupaten_kota', filterDaerah);
+    if (selectedCaborId !== null) params.set('cabor_id', String(selectedCaborId));
+    if (effectiveDaerahParam) params.set('kabupaten_kota', effectiveDaerahParam);
 
     setLoading(true);
     try {
@@ -252,7 +257,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
-  }, [page, searchQuery, filterCabor, filterDaerah, caborList, activeSection]);
+  }, [page, searchQuery, selectedCaborId, effectiveDaerahParam, activeSection]);
 
   // Debounce pencarian (350ms) agar tidak refetch per ketukan tombol
   useEffect(() => {
@@ -265,29 +270,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
     fetchCabor();
     fetchAtlet();
     fetchCabang();
-    // Muat peran pengguna — menentukan batasan wilayah & hak akses
-    fetch('/api/auth/me')
-      .then(res => (res.ok ? res.json() : null))
-      .then(d => {
-        if (d?.data) {
-          setUserRole(d.data.role);
-          setUserRegion(d.data.region ?? null);
-        }
-      })
-      .catch(console.error);
   }, []);
-
-  const isSuperAdmin = userRole === 'superadmin';
-  const isRegionalAdmin = userRole === 'admin_wilayah';
-
-  // Admin wilayah: kunci filter & form ke wilayahnya sendiri.
-  // Pola resmi React — sesuaikan state saat render (bukan di dalam effect)
-  // agar tidak memicu cascading render.
-  if (isRegionalAdmin && userRegion) {
-    if (filterDaerah !== userRegion) setFilterDaerah(userRegion);
-    if (atletFilterDaerah !== userRegion) setAtletFilterDaerah(userRegion);
-    if (newAtletDaerah !== userRegion) setNewAtletDaerah(userRegion);
-  }
 
   const handleSavePrestasi = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -297,10 +280,10 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
     if (!event) return alert('Nama event harus diisi.');
     if (!tanggal) return alert('Tanggal kejuaraan harus diisi.');
 
-    // Cabor atlet punya cabang → wajib pilih salah satu cabang
+    // Cabang olahraga atlet punya nomor pertandingan → wajib pilih salah satu
     const atletCaborHasCabang = cabangList.some(c => c.cabor_id === atlet.cabor_id);
-    if (atletCaborHasCabang && (!selectedCabang || selectedCabang === 'Tanpa Cabang' || selectedCabang === CABANG_PLACEHOLDER)) {
-      return alert('Cabor ini memiliki cabang — silakan pilih cabang cabor.');
+    if (atletCaborHasCabang && (!selectedCabang || selectedCabang === 'Tanpa Nomor Pertandingan' || selectedCabang === CABANG_PLACEHOLDER)) {
+      return alert('Cabang olahraga ini memiliki nomor pertandingan — silakan pilih nomor pertandingan.');
     }
 
     const payload = {
@@ -316,15 +299,15 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
     try {
       const res = editingPrestasi
         ? await fetch(`/api/prestasi/${editingPrestasi.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          })
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        })
         : await fetch('/api/prestasi', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
       if (res.ok) {
         setEvent('');
         setEditingPrestasi(null);
@@ -373,17 +356,17 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
     setShowInputModal(true);
   };
 
-  // Sinkronkan pilihan cabang setelah atlet (atau cabor) berubah:
-  // cabor bercabang → wajib pilih cabang (placeholder); tanpa cabang → "Tanpa Cabang"
+  // Sinkronkan pilihan nomor pertandingan setelah atlet (atau cabang olahraga) berubah:
+  // punya nomor pertandingan → wajib pilih (placeholder); tanpa nomor pertandingan → "Tanpa Nomor Pertandingan"
   const syncCabangAfterAtlet = (atletNama: string) => {
     const a = atletList.find(x => x.nama_atlet === atletNama);
     const has = a ? cabangList.some(c => c.cabor_id === a.cabor_id) : false;
-    setSelectedCabang(has ? CABANG_PLACEHOLDER : 'Tanpa Cabang');
+    setSelectedCabang(has ? CABANG_PLACEHOLDER : 'Tanpa Nomor Pertandingan');
   };
 
-  // Cari id cabang dari nama yang dipilih (mengikuti cabor atlet terpilih)
+  // Cari id nomor pertandingan dari nama yang dipilih (mengikuti cabang olahraga atlet terpilih)
   const resolveCabangId = (): number | null => {
-    if (!selectedCabang || selectedCabang === 'Tanpa Cabang' || selectedCabang === CABANG_PLACEHOLDER) return null;
+    if (!selectedCabang || selectedCabang === 'Tanpa Nomor Pertandingan' || selectedCabang === CABANG_PLACEHOLDER) return null;
     const atletObj = atletList.find(a => a.nama_atlet === selectedAtletName);
     if (!atletObj) return null;
     const cab = cabangList.find(c => c.nama_cabang === selectedCabang && c.cabor_id === atletObj.cabor_id);
@@ -393,10 +376,10 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
   const handleSaveCabor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (caborSaving) return; // cegah double-submit
-    if (!newCaborNama) return alert('Nama cabor harus diisi.');
+    if (!newCaborNama) return alert('Nama cabang olahraga harus diisi.');
     const namaCabor = newCaborNama.trim();
     const caborDup = caborList.find(c => c.nama_cabor.toLowerCase() === namaCabor.toLowerCase() && c.id !== editingCabor?.id);
-    if (caborDup) return alert(`Cabor "${namaCabor}" sudah terdaftar.`);
+    if (caborDup) return alert(`Cabang olahraga "${namaCabor}" sudah terdaftar.`);
 
     // Jaring pengaman: cabang yang masih tertulis di input ikut disimpan
     // (berlaku mode tambah & edit) — mencegah cabang hilang walau user lupa
@@ -413,15 +396,15 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
     try {
       const res = editingCabor
         ? await fetch(`/api/cabor/${editingCabor.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nama_cabor: newCaborNama })
-          })
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nama_cabor: newCaborNama })
+        })
         : await fetch('/api/cabor', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nama_cabor: newCaborNama })
-          });
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nama_cabor: newCaborNama })
+        });
       if (res.ok) {
         // Mode tambah: simpan cabang-cabang sementara ke cabor yang baru dibuat
         let caborId = editingCabor?.id;
@@ -452,7 +435,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
         fetchCabang();
       } else {
         const errData = await res.json().catch(() => ({}));
-        alert(errData.message || 'Gagal menyimpan cabor');
+        alert(errData.message || 'Gagal menyimpan cabang olahraga');
       }
     } catch (err) {
       console.error(err);
@@ -482,13 +465,13 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
     setShowCaborModal(true);
   };
 
-  // Tambah cabang ke daftar modal cabor (langsung simpan saat edit, tampung dulu saat tambah)
+  // Tambah nomor pertandingan ke daftar modal cabang olahraga (langsung simpan saat edit, tampung dulu saat tambah)
   const addCabangToCabor = async () => {
     const nama = newCabangNama.trim();
-    if (!nama) return alert('Nama cabang harus diisi.');
+    if (!nama) return alert('Nama nomor pertandingan harus diisi.');
     if (editingCabor) {
       const cabDup = cabangList.find(c => c.cabor_id === editingCabor.id && c.nama_cabang.toLowerCase() === nama.toLowerCase());
-      if (cabDup) return alert(`Cabang "${nama}" sudah ada pada cabor ini.`);
+      if (cabDup) return alert(`Nomor pertandingan "${nama}" sudah ada pada cabang olahraga ini.`);
       try {
         const res = await fetch(`/api/cabor/${editingCabor.id}/cabang`, {
           method: 'POST',
@@ -499,7 +482,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
           setNewCabangNama('');
           fetchCabang();
         } else {
-          alert('Gagal menambah cabang');
+          alert('Gagal menambah nomor pertandingan');
         }
       } catch (err) {
         console.error(err);
@@ -507,7 +490,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
       }
     } else {
       const tmpDup = tempCabangNames.find(n => n.toLowerCase() === nama.toLowerCase());
-      if (tmpDup) return alert(`Cabang "${nama}" sudah ditambahkan.`);
+      if (tmpDup) return alert(`Nomor pertandingan "${nama}" sudah ditambahkan.`);
       setTempCabangNames(prev => [...prev, nama]);
       setNewCabangNama('');
     }
@@ -524,14 +507,14 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
     setEditingCabangNama('');
   };
 
-  // Simpan perubahan nama cabang
+  // Simpan perubahan nama nomor pertandingan
   const saveEditCabang = async (cab: { id: number | string; nama_cabang: string }) => {
     const nama = editingCabangNama.trim();
-    if (!nama) return alert('Nama cabang harus diisi.');
+    if (!nama) return alert('Nama nomor pertandingan harus diisi.');
 
     if (editingCabor && typeof cab.id === 'number') {
       const cabDup = cabangList.find(c => c.cabor_id === editingCabor.id && c.nama_cabang.toLowerCase() === nama.toLowerCase() && c.id !== cab.id);
-      if (cabDup) return alert(`Cabang "${nama}" sudah ada pada cabor ini.`);
+      if (cabDup) return alert(`Nomor pertandingan "${nama}" sudah ada pada cabang olahraga ini.`);
       try {
         const res = await fetch(`/api/cabor/${editingCabor.id}/cabang/${cab.id}`, {
           method: 'PUT',
@@ -539,13 +522,13 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
           body: JSON.stringify({ nama_cabang: nama })
         });
         if (res.ok) {
-          // Jika cabang ini sedang terpilih di form prestasi, ikut perbarui nama terpilihnya
+          // Jika nomor pertandingan ini sedang terpilih di form prestasi, ikut perbarui nama terpilihnya
           if (selectedCabang === cab.nama_cabang) setSelectedCabang(nama);
           cancelEditCabang();
           fetchCabang();
         } else {
           const data = await res.json().catch(() => ({}));
-          alert(data.message || 'Gagal mengubah cabang');
+          alert(data.message || 'Gagal mengubah nomor pertandingan');
         }
       } catch (err) {
         console.error(err);
@@ -558,17 +541,17 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
     }
   };
 
-  // Hapus cabang dari daftar (edit: langsung hapus; tambah: hapus dari daftar sementara)
+  // Hapus nomor pertandingan dari daftar (edit: langsung hapus; tambah: hapus dari daftar sementara)
   const removeCabang = async (cab: { id: number | string; nama_cabang: string }) => {
     if (editingCabor && typeof cab.id === 'number') {
       try {
         const res = await fetch(`/api/cabor/${editingCabor.id}/cabang/${cab.id}`, { method: 'DELETE' });
         if (res.ok) {
-          if (selectedCabang === cab.nama_cabang) setSelectedCabang('Tanpa Cabang');
+          if (selectedCabang === cab.nama_cabang) setSelectedCabang('Tanpa Nomor Pertandingan');
           fetchCabang();
-          loadPrestasi(); // prestasi yang mereferensikan cabang ini di-set null oleh DB
+          loadPrestasi(); // prestasi yang mereferensikan nomor pertandingan ini di-set null oleh DB
         } else {
-          alert('Gagal menghapus cabang');
+          alert('Gagal menghapus nomor pertandingan');
         }
       } catch (err) {
         console.error(err);
@@ -593,7 +576,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
       a.kabupaten_kota.toLowerCase() === newAtletDaerah.trim().toLowerCase() &&
       a.id !== editingAtlet?.id
     );
-    if (atletDup) return alert(`Atlet "${namaAtlet}" sudah terdaftar pada cabor dan daerah yang sama.`);
+    if (atletDup) return alert(`Atlet "${namaAtlet}" sudah terdaftar pada cabang olahraga dan daerah yang sama.`);
 
     setAtletSaving(true);
     try {
@@ -628,15 +611,15 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
 
       const res = editingAtlet
         ? await fetch(`/api/atlet/${editingAtlet.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          })
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        })
         : await fetch('/api/atlet', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
       if (res.ok) {
         setShowAtletModal(false);
         setNewAtletNama('');
@@ -720,12 +703,15 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
 
   // Buka modal lihat atlet — tampilkan biodata + riwayat prestasi (history)
   const openViewAtlet = async (a: Atlet) => {
+    const seq = ++viewAtletSeq.current;
+    setClosingViewingAtlet(false);
     setViewingAtlet(a);
     setViewingAtletPrestasi([]);
     setViewingAtletLoading(true);
     try {
       const res = await fetch(`/api/prestasi?atlet_id=${a.id}`);
       const data = await res.json();
+      if (seq !== viewAtletSeq.current) return;
       const arr = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];
       // Urutkan tanggal terbaru dulu (riwayat menurun)
       arr.sort((x: Prestasi, y: Prestasi) => (y.tanggal || '').localeCompare(x.tanggal || ''));
@@ -733,8 +719,41 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
     } catch (err) {
       console.error(err);
     } finally {
-      setViewingAtletLoading(false);
+      if (seq === viewAtletSeq.current) setViewingAtletLoading(false);
     }
+  };
+
+  // Buka modal lihat atlet berdasarkan ID (dipakai saat klik baris di tabel Prestasi)
+  const openViewAtletById = async (atletId: number, fallbackAtlet?: Atlet) => {
+    const found = atletList.find(a => a.id === atletId);
+    if (found) {
+      openViewAtlet(found);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/atlet/${atletId}`);
+      const data = await res.json();
+      const fetched: Atlet | null = data?.data ?? null;
+      if (fetched) {
+        openViewAtlet(fetched);
+        return;
+      }
+    } catch (err) {
+      console.error(err);
+    }
+    if (fallbackAtlet) {
+      openViewAtlet({ ...fallbackAtlet, id: atletId });
+    }
+  };
+
+  // Tutup modal lihat atlet dengan animasi halus
+  const closeViewAtlet = () => {
+    if (closingViewingAtlet) return;
+    setClosingViewingAtlet(true);
+    setTimeout(() => {
+      setViewingAtlet(null);
+      setClosingViewingAtlet(false);
+    }, 180);
   };
 
   // Buka modal konfirmasi hapus. Untuk atlet/cabor, ambil dampak cascade
@@ -806,10 +825,10 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
 
   const getAtletDetails = (atlet_id: number, atlet?: any) => {
     if (atlet) {
-       const apiCabor: any = atlet.cabor;
-       const extractedCaborName = apiCabor && typeof apiCabor === 'object' ? apiCabor.nama_cabor : apiCabor;
-       const caborName = caborList.find(c => c.id === atlet.cabor_id)?.nama_cabor || extractedCaborName || 'Unknown';
-       return { nama: atlet.nama_atlet || 'Unknown', daerah: atlet.kabupaten_kota || 'Unknown', caborName };
+      const apiCabor: any = atlet.cabor;
+      const extractedCaborName = apiCabor && typeof apiCabor === 'object' ? apiCabor.nama_cabor : apiCabor;
+      const caborName = caborList.find(c => c.id === atlet.cabor_id)?.nama_cabor || extractedCaborName || 'Unknown';
+      return { nama: atlet.nama_atlet || 'Unknown', daerah: atlet.kabupaten_kota || 'Unknown', caborName };
     }
     const a = atletList.find(a => a.id === atlet_id);
     if (!a) return { nama: 'Unknown', daerah: 'Unknown', caborName: 'Unknown' };
@@ -838,7 +857,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
   const filteredAtletList = atletList.filter(a => {
     const q = atletSearch.trim().toLowerCase();
     if (q && !a.nama_atlet.toLowerCase().includes(q)) return false;
-    if (atletFilterCabor !== 'Semua Cabor') {
+    if (atletFilterCabor !== 'Semua Cabang Olahraga') {
       const c = caborList.find(x => x.nama_cabor === atletFilterCabor);
       if (!c || c.id !== a.cabor_id) return false;
     }
@@ -881,11 +900,11 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
               variant="outline"
               className={
                 activeSection === t
-                  ? 'w-28 bg-primary text-white border-primary hover:shadow-lg hover:shadow-primary/30 hover:scale-105'
-                  : 'w-28 bg-white text-gray-600 border-gray-200 hover:bg-primary hover:text-white hover:border-primary hover:shadow-lg hover:shadow-primary/30 hover:scale-105'
+                  ? 'min-w-28 px-4 bg-primary text-white border-primary hover:shadow-lg hover:shadow-primary/30 hover:scale-105'
+                  : 'min-w-28 px-4 bg-white text-gray-600 border-gray-200 hover:bg-primary hover:text-white hover:border-primary hover:shadow-lg hover:shadow-primary/30 hover:scale-105'
               }
             >
-              {t === 'prestasi' ? 'Prestasi' : t === 'atlet' ? 'Atlet' : 'Cabor'}
+              {t === 'prestasi' ? 'Prestasi' : t === 'atlet' ? 'Atlet' : 'Cabang Olahraga'}
             </Button>
           ))}
         </div>
@@ -917,141 +936,396 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
 
       {/* Manajemen Prestasi */}
       {activeSection === 'prestasi' && (
-      <Card className="rounded-2xl overflow-hidden py-0 flex flex-col min-h-[780px]">
-        <div className="px-6 py-4 border-b border-gray-100 space-y-3 shrink-0">
-          <div className="flex flex-col gap-3 items-start sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center space-x-3">
-              <h2 className="text-lg font-bold text-gray-900">Database Prestasi Regional</h2>
-              <span className="text-xs font-semibold bg-gray-100 text-gray-600 px-2.5 py-0.5 rounded-full">
-                {total} rekor
-              </span>
+        <Card className="rounded-2xl overflow-hidden py-0 flex flex-col min-h-[780px]">
+          <div className="px-6 py-4 border-b border-gray-100 space-y-3 shrink-0">
+            <div className="flex flex-col gap-3 items-start sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center space-x-3">
+                <h2 className="text-lg font-bold text-gray-900">Database Prestasi Regional</h2>
+                <span className="text-xs font-semibold bg-gray-100 text-gray-600 px-2.5 py-0.5 rounded-full">
+                  {total} rekor
+                </span>
+              </div>
+              <Button
+                onClick={openAddPrestasiModal}
+                className="w-full sm:w-auto hover:shadow-lg hover:shadow-primary/30 hover:scale-105"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Prestasi</span>
+              </Button>
             </div>
-            <Button
-              onClick={openAddPrestasiModal}
-              className="w-full sm:w-auto hover:shadow-lg hover:shadow-primary/30 hover:scale-105"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Tambah Prestasi</span>
-            </Button>
-          </div>
 
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="relative w-full sm:w-auto sm:min-w-[240px] shrink-0">
-              <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                Cari
-              </label>
-              <div className="relative">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Cari atlet atau event..."
-                  value={searchQuery}
-                  onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
-                  className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 border border-gray-200 rounded-xl text-sm outline-none focus:bg-white focus:border-[#b91c1c] transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-[1.01] focus:shadow-lg focus:shadow-black/10 focus:scale-[1.01]"
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="relative w-full sm:w-auto sm:min-w-[240px] shrink-0">
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                  Cari
+                </label>
+                <div className="relative">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Cari atlet atau event..."
+                    value={searchQuery}
+                    onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
+                    className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 border border-gray-200 rounded-xl text-sm outline-none focus:bg-white focus:border-[#b91c1c] transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-[1.01] focus:shadow-lg focus:shadow-black/10 focus:scale-[1.01]"
+                  />
+                </div>
+              </div>
+
+              <div className="shrink-0">
+                <FormSelect
+                  label="Cabang Olahraga"
+                  value={filterCabor}
+                  options={['Semua Cabang Olahraga', ...caborOptions]}
+                  onSelect={(v) => { setFilterCabor(v); setPage(1); }}
                 />
               </div>
-            </div>
 
-            <div className="shrink-0">
-              <FormSelect
-                label="Cabor"
-                value={filterCabor}
-                options={['Semua Cabor', ...caborOptions]}
-                onSelect={(v) => { setFilterCabor(v); setPage(1); }}
-              />
-            </div>
-
-            <div className="shrink-0">
-              {isRegionalAdmin ? (
-                <>
-                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Daerah</label>
-                  <div className="px-3.5 py-2.5 bg-slate-100 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-[#b91c1c]" />
-                    {userRegion}
-                  </div>
-                </>
-              ) : (
+              <div className="shrink-0">
                 <FormSelect
                   label="Daerah"
                   value={filterDaerah}
                   options={['Semua Daerah', ...MOCK_REGIONS.map(r => r.kabupaten_kota)]}
                   onSelect={(v) => { setFilterDaerah(v); setPage(1); }}
                 />
-              )}
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Table Content — scroll horizontal di layar kecil agar kolom tidak remuk */}
-        <div className="flex-1 overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left border-collapse">
-            <thead className="sticky top-0 z-10 bg-slate-50">
-              <tr className="border-b border-gray-200 text-gray-600 font-bold text-xs uppercase tracking-wider">
-                <th className="py-3.5 px-6">Nama Atlet</th>
-                <th className="py-3.5 px-6">Daerah</th>
-                <th className="py-3.5 px-6">Cabor</th>
-                <th className="py-3.5 px-6">Cabang</th>
-                <th className="py-3.5 px-6">Event</th>
-                <th className="py-3.5 px-6">Medali</th>
-                <th className="py-3.5 px-6 text-right">
-                  <span style={{ transform: 'translateX(-13px)' }} className="inline-block">Aksi</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 text-sm">
-              {prestasiList.map((item) => {
-                const details = getAtletDetails(item.atlet_id, item.atlet);
-                let medalBadge = '';
-                if (item.mendali === 'Emas') {
-                  medalBadge = 'text-amber-400';
-                } else if (item.mendali === 'Perak') {
-                  medalBadge = 'text-slate-300';
-                } else if (item.mendali === 'Perunggu') {
-                  medalBadge = 'text-orange-700';
-                } else {
-                  medalBadge = 'text-gray-400';
-                }
+          {/* Table Content — scroll horizontal di layar kecil agar kolom tidak remuk */}
+          <div className="flex-1 overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left border-collapse">
+              <thead className="sticky top-0 z-10 bg-slate-50">
+                <tr className="border-b border-gray-200 text-gray-600 font-bold text-xs uppercase tracking-wider">
+                  <th className="py-3.5 px-6">Nama Atlet</th>
+                  <th className="py-3.5 px-6">Daerah</th>
+                  <th className="py-3.5 px-6">Cabang Olahraga</th>
+                  <th className="py-3.5 px-6">Nomor Pertandingan</th>
+                  <th className="py-3.5 px-6">Event</th>
+                  <th className="py-3.5 px-6">Medali</th>
+                  <th className="py-3.5 px-6 text-right">
+                    <span style={{ transform: 'translateX(-13px)' }} className="inline-block">Aksi</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 text-sm">
+                {prestasiList.map((item) => {
+                  const details = getAtletDetails(item.atlet_id, item.atlet);
+                  let medalBadge = '';
+                  if (item.mendali === 'Emas') {
+                    medalBadge = 'text-amber-400';
+                  } else if (item.mendali === 'Perak') {
+                    medalBadge = 'text-slate-300';
+                  } else if (item.mendali === 'Perunggu') {
+                    medalBadge = 'text-orange-700';
+                  } else {
+                    medalBadge = 'text-gray-400';
+                  }
 
-                return (
-                  <tr key={item.id} className="hover:bg-slate-50/60 transition">
-                    <td className="py-3.5 px-6 font-bold text-gray-900">{details.nama}</td>
-                    <td className="py-3.5 px-6 text-gray-600 font-bold">{details.daerah}</td>
-                    <td className="py-3.5 px-6 font-bold text-gray-800">{details.caborName}</td>
-                    <td className="py-3.5 px-6 text-gray-600 font-bold">
-                      {item.cabang_cabor?.nama_cabang || <span className="text-gray-300">-</span>}
+                  return (
+                    <tr
+                      key={item.id}
+                      onClick={() => openViewAtletById(item.atlet_id, item.atlet)}
+                      title="Klik untuk melihat biodata & daftar prestasi atlet"
+                      className="hover:bg-slate-50/80 transition cursor-pointer group"
+                    >
+                      <td className="py-3.5 px-6 font-bold text-gray-900 group-hover:text-[#b91c1c] transition-colors">{details.nama}</td>
+                      <td className="py-3.5 px-6 text-gray-600 font-bold">{details.daerah}</td>
+                      <td className="py-3.5 px-6 font-bold text-gray-800">{details.caborName}</td>
+                      <td className="py-3.5 px-6 text-gray-600 font-bold">
+                        {item.cabang_cabor?.nama_cabang || <span className="text-gray-300">-</span>}
+                      </td>
+                      <td className="py-3.5 px-6 text-gray-600 font-bold">
+                        <span>{item.event_kejuaraan}</span>
+                        <span className="text-xs text-gray-400 ml-1.5">({formatTanggal(item.tanggal)})</span>
+                      </td>
+                      <td className="py-3.5 px-6">
+                        {['Emas', 'Perak', 'Perunggu'].includes(item.mendali) ? (
+                          <span className="inline-flex items-center gap-1.5 font-bold text-gray-700">
+                            <Medal className={`w-4 h-4 ${medalBadge}`} />
+                            {item.mendali}
+                          </span>
+                        ) : (
+                          <span className="text-gray-300">-</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-6 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => openEditPrestasi(item)}
+                            title="Edit prestasi"
+                            className="text-gray-400 hover:text-blue-600 hover:bg-blue-50 p-2 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => openDeleteModal({
+                              entity: 'prestasi',
+                              id: item.id,
+                              name: item.event_kejuaraan,
+                              phrase: `hapus prestasi ${item.event_kejuaraan}`,
+                              description: `Anda akan menghapus prestasi "${item.event_kejuaraan}" milik ${details.nama} (${formatTanggal(item.tanggal)}).`
+                            })}
+                            title="Hapus prestasi"
+                            className="text-gray-400 hover:text-[#b91c1c] hover:bg-red-50 p-2 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {prestasiList.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="text-center py-12 text-gray-400 text-sm">
+                      Tidak ada data atlet/prestasi yang cocok dengan pencarian filter Anda.
                     </td>
-                    <td className="py-3.5 px-6 text-gray-600 font-bold">
-                      <span>{item.event_kejuaraan}</span>
-                      <span className="text-xs text-gray-400 ml-1.5">({formatTanggal(item.tanggal)})</span>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <Pagination
+            page={page}
+            totalPages={Math.max(1, Math.ceil(total / PAGE_SIZE))}
+            total={total}
+            pageSize={PAGE_SIZE}
+            loading={loading}
+            onPageChange={setPage}
+          />
+        </Card>
+      )}
+
+      {/* Manajemen Data Atlet */}
+      {activeSection === 'atlet' && (
+        <Card className="rounded-2xl overflow-hidden py-0">
+          <div className="px-6 py-4 border-b border-gray-100 space-y-3">
+            <div className="flex flex-col gap-3 items-start sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center space-x-3">
+                <h2 className="text-lg font-bold text-gray-900">Manajemen Data Atlet</h2>
+                <span className="text-xs font-semibold bg-gray-100 text-gray-600 px-2.5 py-0.5 rounded-full">
+                  {atletList.length} atlet
+                </span>
+              </div>
+              <Button
+                onClick={openAddAtletModal}
+                className="w-full sm:w-auto hover:shadow-lg hover:shadow-primary/30 hover:scale-105"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Atlet</span>
+              </Button>
+            </div>
+
+            {/* Filter tabel atlet */}
+            <div className="flex flex-wrap items-end gap-2 mt-3">
+              <div className="relative w-full sm:w-auto sm:min-w-[220px]">
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                  Cari Atlet
+                </label>
+                <div className="relative">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Cari nama atlet..."
+                    value={atletSearch}
+                    onChange={(e) => { setAtletSearch(e.target.value); setAtletPage(1); }}
+                    className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 border border-gray-200 rounded-xl text-sm outline-none focus:bg-white focus:border-[#b91c1c] transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-[1.01] focus:shadow-lg focus:shadow-black/10 focus:scale-[1.01]"
+                  />
+                </div>
+              </div>
+              <div className="shrink-0">
+                <FormSelect
+                  label="Cabang Olahraga"
+                  value={atletFilterCabor}
+                  options={['Semua Cabang Olahraga', ...caborOptions]}
+                  onSelect={(v) => { setAtletFilterCabor(v); setAtletPage(1); }}
+                />
+              </div>
+              <div className="shrink-0">
+                <FormSelect
+                  label="Daerah"
+                  value={atletFilterDaerah}
+                  options={['Semua Daerah', ...MOCK_REGIONS.map(r => r.kabupaten_kota)]}
+                  onSelect={(v) => { setAtletFilterDaerah(v); setAtletPage(1); }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[600px] text-left border-collapse">
+              <thead className="bg-slate-50">
+                <tr className="border-b border-gray-200 text-gray-600 font-bold text-xs uppercase tracking-wider">
+                  <th className="py-2.5 px-6">Nama</th>
+                  <th className="py-2.5 px-6">Daerah</th>
+                  <th className="py-2.5 px-6">Cabang Olahraga</th>
+                  <th className="py-2.5 px-6 text-right">
+                    <span style={{ transform: 'translateX(-30px)' }} className="inline-block">Aksi</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 text-sm">
+                {atletPageItems.map((a) => {
+                  const caborName = caborList.find(c => c.id === a.cabor_id)?.nama_cabor || 'Unknown';
+                  return (
+                    <tr
+                      key={a.id}
+                      onClick={() => openViewAtlet(a)}
+                      title="Klik untuk melihat biodata & riwayat prestasi"
+                      className="hover:bg-slate-50/80 transition cursor-pointer group"
+                    >
+                      <td className="py-3 px-6">
+                        <div className="flex items-center gap-3">
+                          <div className="shrink-0 w-9 h-9 rounded-full bg-slate-100 border border-gray-200 overflow-hidden flex items-center justify-center">
+                            {a.foto_url ? (
+                              <img
+                                src={`/api/atlet/${a.id}/foto`}
+                                alt={`Foto ${a.nama_atlet}`}
+                                className="w-full h-full object-cover"
+                                onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                              />
+                            ) : (
+                              <User className="w-4 h-4 text-gray-300" />
+                            )}
+                          </div>
+                          <div>
+                            <p className="font-bold text-gray-900 group-hover:text-[#b91c1c] transition-colors">{a.nama_atlet}</p>
+                            {a.jenis_kelamin && (
+                              <p className="text-xs text-gray-400 font-medium">{a.jenis_kelamin}</p>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-6 text-gray-600 font-bold">{a.kabupaten_kota}</td>
+                      <td className="py-3 px-6 font-bold text-gray-800">{caborName}</td>
+                      <td className="py-3 px-6 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => openViewAtlet(a)}
+                            title="Lihat biodata & riwayat prestasi"
+                            className="text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 p-2 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => openEditAtlet(a)}
+                            title="Edit atlet"
+                            className="text-gray-400 hover:text-blue-600 hover:bg-blue-50 p-2 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => openDeleteModal({
+                              entity: 'atlet',
+                              id: a.id,
+                              name: a.nama_atlet,
+                              phrase: `hapus atlet ${a.nama_atlet}`,
+                              description: `Anda akan menghapus atlet "${a.nama_atlet}" (${a.kabupaten_kota}, ${caborName}) beserta seluruh prestasinya.`
+                            })}
+                            title="Hapus atlet (cascade ke prestasi)"
+                            className="text-gray-400 hover:text-[#b91c1c] hover:bg-red-50 p-2 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {atletPageItems.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="text-center py-8 text-gray-400 text-sm">
+                      {atletList.length === 0 ? 'Belum ada data atlet.' : 'Tidak ada data atlet yang cocok dengan filter.'}
                     </td>
-                    <td className="py-3.5 px-6">
-                      {['Emas', 'Perak', 'Perunggu'].includes(item.mendali) ? (
-                        <span className="inline-flex items-center gap-1.5 font-bold text-gray-700">
-                          <Medal className={`w-4 h-4 ${medalBadge}`} />
-                          {item.mendali}
-                        </span>
-                      ) : (
-                        <span className="text-gray-300">-</span>
-                      )}
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={atletSafePage}
+            totalPages={atletMaxPage}
+            total={filteredAtletList.length}
+            pageSize={PAGE_SIZE}
+            noun="atlet"
+            onPageChange={setAtletPage}
+          />
+        </Card>
+      )}
+
+      {/* Manajemen Data Cabor */}
+      {activeSection === 'cabor' && (
+        <Card className="rounded-2xl overflow-hidden py-0">
+          <div className="px-6 py-4 border-b border-gray-100 space-y-3">
+            <div className="flex flex-col gap-3 items-start sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center space-x-3">
+                <h2 className="text-lg font-bold text-gray-900">Manajemen Data Cabang Olahraga</h2>
+                <span className="text-xs font-semibold bg-gray-100 text-gray-600 px-2.5 py-0.5 rounded-full">
+                  {caborList.length} cabang olahraga
+                </span>
+              </div>
+              <Button
+                onClick={openAddCaborModal}
+                className="w-full sm:w-auto hover:shadow-lg hover:shadow-primary/30 hover:scale-105"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Cabang Olahraga</span>
+              </Button>
+            </div>
+
+            {/* Search cabang olahraga — lebar tetap di kiri, tidak melebar penuh */}
+            <div className="relative w-full sm:w-64">
+              <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                Cari Cabang Olahraga
+              </label>
+              <div className="relative">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Cari nama cabang olahraga..."
+                  value={caborSearch}
+                  onChange={(e) => { setCaborSearch(e.target.value); setCaborPage(1); }}
+                  className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 border border-gray-200 rounded-xl text-sm outline-none focus:bg-white focus:border-[#b91c1c] transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-[1.01] focus:shadow-lg focus:shadow-black/10 focus:scale-[1.01]"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[340px] text-left border-collapse">
+              <thead className="bg-slate-50">
+                <tr className="border-b border-gray-200 text-gray-600 font-bold text-xs uppercase tracking-wider">
+                  <th className="py-2.5 px-6">Nama Cabang Olahraga</th>
+                  <th className="py-2.5 px-6 text-right">
+                    <span style={{ transform: 'translateX(-12px)' }} className="inline-block">Aksi</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 text-sm">
+                {caborPageItems.map((c) => (
+                  <tr key={c.id} className="hover:bg-slate-50/60 transition">
+                    <td className="py-3 px-6 font-bold text-gray-900">
+                      {c.nama_cabor}
                     </td>
-                    <td className="py-3.5 px-6 text-right">
+                    <td className="py-3 px-6 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
-                          onClick={() => openEditPrestasi(item)}
-                          title="Edit prestasi"
+                          onClick={() => openEditCabor(c)}
+                          title="Edit cabang olahraga"
                           className="text-gray-400 hover:text-blue-600 hover:bg-blue-50 p-2 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => openDeleteModal({
-                            entity: 'prestasi',
-                            id: item.id,
-                            name: item.event_kejuaraan,
-                            phrase: `hapus prestasi ${item.event_kejuaraan}`,
-                            description: `Anda akan menghapus prestasi "${item.event_kejuaraan}" milik ${details.nama} (${formatTanggal(item.tanggal)}).`
+                            entity: 'cabor',
+                            id: c.id,
+                            name: c.nama_cabor,
+                            phrase: `hapus cabang olahraga ${c.nama_cabor}`,
+                            description: `Anda akan menghapus cabang olahraga "${c.nama_cabor}". Seluruh atlet, prestasi, dan SK yang terkait akan ikut terhapus permanen.`
                           })}
-                          title="Hapus prestasi"
+                          title="Hapus cabang olahraga (cascade ke atlet, prestasi & SK)"
                           className="text-gray-400 hover:text-[#b91c1c] hover:bg-red-50 p-2 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -1059,297 +1333,26 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
                       </div>
                     </td>
                   </tr>
-                );
-              })}
-              {prestasiList.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="text-center py-12 text-gray-400 text-sm">
-                    Tidak ada data atlet/prestasi yang cocok dengan pencarian filter Anda.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <Pagination
-          page={page}
-          totalPages={Math.max(1, Math.ceil(total / PAGE_SIZE))}
-          total={total}
-          pageSize={PAGE_SIZE}
-          loading={loading}
-          onPageChange={setPage}
-        />
-      </Card>
-      )}
-
-      {/* Manajemen Data Atlet */}
-      {activeSection === 'atlet' && (
-      <Card className="rounded-2xl overflow-hidden py-0">
-        <div className="px-6 py-4 border-b border-gray-100 space-y-3">
-          <div className="flex flex-col gap-3 items-start sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center space-x-3">
-              <h2 className="text-lg font-bold text-gray-900">Manajemen Data Atlet</h2>
-              <span className="text-xs font-semibold bg-gray-100 text-gray-600 px-2.5 py-0.5 rounded-full">
-                {atletList.length} atlet
-              </span>
-            </div>
-            <Button
-              onClick={openAddAtletModal}
-              className="w-full sm:w-auto hover:shadow-lg hover:shadow-primary/30 hover:scale-105"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Tambah Atlet</span>
-            </Button>
+                ))}
+                {caborPageItems.length === 0 && (
+                  <tr>
+                    <td colSpan={2} className="text-center py-8 text-gray-400 text-sm">
+                      {caborList.length === 0 ? 'Belum ada data cabang olahraga.' : 'Tidak ada data cabang olahraga yang cocok dengan pencarian.'}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
-
-          {/* Filter tabel atlet */}
-          <div className="flex flex-wrap items-end gap-2 mt-3">
-            <div className="relative w-full sm:w-auto sm:min-w-[220px]">
-              <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                Cari Atlet
-              </label>
-              <div className="relative">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Cari nama atlet..."
-                  value={atletSearch}
-                  onChange={(e) => { setAtletSearch(e.target.value); setAtletPage(1); }}
-                  className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 border border-gray-200 rounded-xl text-sm outline-none focus:bg-white focus:border-[#b91c1c] transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-[1.01] focus:shadow-lg focus:shadow-black/10 focus:scale-[1.01]"
-                />
-              </div>
-            </div>
-            <div className="shrink-0">
-              <FormSelect
-                label="Cabor"
-                value={atletFilterCabor}
-                options={['Semua Cabor', ...caborOptions]}
-                onSelect={(v) => { setAtletFilterCabor(v); setAtletPage(1); }}
-              />
-            </div>
-            <div className="shrink-0">
-              {isRegionalAdmin ? (
-                <>
-                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Daerah</label>
-                  <div className="px-3.5 py-2.5 bg-slate-100 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-[#b91c1c]" />
-                    {userRegion}
-                  </div>
-                </>
-              ) : (
-                <FormSelect
-                  label="Daerah"
-                  value={atletFilterDaerah}
-                  options={['Semua Daerah', ...MOCK_REGIONS.map(r => r.kabupaten_kota)]}
-                  onSelect={(v) => { setAtletFilterDaerah(v); setAtletPage(1); }}
-                />
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-        <table className="w-full min-w-[600px] text-left border-collapse">
-          <thead className="bg-slate-50">
-<tr className="border-b border-gray-200 text-gray-600 font-bold text-xs uppercase tracking-wider">
-                <th className="py-2.5 px-6">Nama</th>
-                <th className="py-2.5 px-6">Daerah</th>
-                <th className="py-2.5 px-6">Cabor</th>
-<th className="py-2.5 px-6 text-right">
-                  <span style={{ transform: 'translateX(-30px)' }} className="inline-block">Aksi</span>
-                </th>
-              </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100 text-sm">
-            {atletPageItems.map((a) => {
-              const caborName = caborList.find(c => c.id === a.cabor_id)?.nama_cabor || 'Unknown';
-              return (
-                <tr key={a.id} className="hover:bg-slate-50/60 transition">
-                  <td className="py-3 px-6">
-                    <div className="flex items-center gap-3">
-                      <div className="shrink-0 w-9 h-9 rounded-full bg-slate-100 border border-gray-200 overflow-hidden flex items-center justify-center">
-                        {a.foto_url ? (
-                          <img
-                            src={`/api/atlet/${a.id}/foto`}
-                            alt={`Foto ${a.nama_atlet}`}
-                            className="w-full h-full object-cover"
-                            onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                          />
-                        ) : (
-                          <User className="w-4 h-4 text-gray-300" />
-                        )}
-                      </div>
-                      <div>
-                        <p className="font-bold text-gray-900">{a.nama_atlet}</p>
-                        {a.jenis_kelamin && (
-                          <p className="text-xs text-gray-400 font-medium">{a.jenis_kelamin}</p>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="py-3 px-6 text-gray-600 font-bold">{a.kabupaten_kota}</td>
-                  <td className="py-3 px-6 font-bold text-gray-800">{caborName}</td>
-                  <td className="py-3 px-6 text-right">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        onClick={() => openViewAtlet(a)}
-                        title="Lihat biodata & riwayat prestasi"
-                        className="text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 p-2 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => openEditAtlet(a)}
-                        title="Edit atlet"
-                        className="text-gray-400 hover:text-blue-600 hover:bg-blue-50 p-2 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => openDeleteModal({
-                          entity: 'atlet',
-                          id: a.id,
-                          name: a.nama_atlet,
-                          phrase: `hapus atlet ${a.nama_atlet}`,
-                          description: `Anda akan menghapus atlet "${a.nama_atlet}" (${a.kabupaten_kota}, ${caborName}) beserta seluruh prestasinya.`
-                        })}
-                        title="Hapus atlet (cascade ke prestasi)"
-                        className="text-gray-400 hover:text-[#b91c1c] hover:bg-red-50 p-2 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-            {atletPageItems.length === 0 && (
-              <tr>
-                <td colSpan={4} className="text-center py-8 text-gray-400 text-sm">
-                  {atletList.length === 0 ? 'Belum ada data atlet.' : 'Tidak ada data atlet yang cocok dengan filter.'}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        </div>
-        <Pagination
-          page={atletSafePage}
-          totalPages={atletMaxPage}
-          total={filteredAtletList.length}
-          pageSize={PAGE_SIZE}
-          noun="atlet"
-          onPageChange={setAtletPage}
-        />
-      </Card>
-      )}
-
-      {/* Manajemen Data Cabor */}
-      {activeSection === 'cabor' && (
-      <Card className="rounded-2xl overflow-hidden py-0">
-        <div className="px-6 py-4 border-b border-gray-100 space-y-3">
-          <div className="flex flex-col gap-3 items-start sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center space-x-3">
-              <h2 className="text-lg font-bold text-gray-900">Manajemen Data Cabor</h2>
-              <span className="text-xs font-semibold bg-gray-100 text-gray-600 px-2.5 py-0.5 rounded-full">
-                {caborList.length} cabor
-              </span>
-            </div>
-            {isSuperAdmin && (
-              <Button
-                onClick={openAddCaborModal}
-                className="w-full sm:w-auto hover:shadow-lg hover:shadow-primary/30 hover:scale-105"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Tambah Cabor</span>
-              </Button>
-            )}
-          </div>
-
-          {/* Search cabor — lebar tetap di kiri, tidak melebar penuh */}
-          <div className="relative w-full sm:w-56">
-            <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-              Cari Cabor
-            </label>
-            <div className="relative">
-              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Cari nama cabor..."
-                value={caborSearch}
-                onChange={(e) => { setCaborSearch(e.target.value); setCaborPage(1); }}
-                className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 border border-gray-200 rounded-xl text-sm outline-none focus:bg-white focus:border-[#b91c1c] transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-[1.01] focus:shadow-lg focus:shadow-black/10 focus:scale-[1.01]"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[340px] text-left border-collapse">
-            <thead className="bg-slate-50">
-              <tr className="border-b border-gray-200 text-gray-600 font-bold text-xs uppercase tracking-wider">
-                <th className="py-2.5 px-6">Nama Cabor</th>
-              <th className="py-2.5 px-6 text-right">
-                <span style={{ transform: 'translateX(-12px)' }} className="inline-block">Aksi</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100 text-sm">
-            {caborPageItems.map((c) => (
-              <tr key={c.id} className="hover:bg-slate-50/60 transition">
-                <td className="py-3 px-6 font-bold text-gray-900">
-                  {c.nama_cabor}
-                </td>
-                <td className="py-3 px-6 text-right">
-                  {isSuperAdmin ? (
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        onClick={() => openEditCabor(c)}
-                        title="Edit cabor"
-                        className="text-gray-400 hover:text-blue-600 hover:bg-blue-50 p-2 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => openDeleteModal({
-                          entity: 'cabor',
-                          id: c.id,
-                          name: c.nama_cabor,
-                          phrase: `hapus cabor ${c.nama_cabor}`,
-                          description: `Anda akan menghapus cabor "${c.nama_cabor}". Seluruh atlet, prestasi, dan SK yang terkait akan ikut terhapus permanen.`
-                        })}
-                        title="Hapus cabor (cascade ke atlet, prestasi & SK)"
-                        className="text-gray-400 hover:text-[#b91c1c] hover:bg-red-50 p-2 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <span className="text-xs text-gray-400 font-medium">Baca saja</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {caborPageItems.length === 0 && (
-              <tr>
-                <td colSpan={2} className="text-center py-8 text-gray-400 text-sm">
-                  {caborList.length === 0 ? 'Belum ada data cabor.' : 'Tidak ada data cabor yang cocok dengan pencarian.'}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        </div>
-        <Pagination
-          page={caborSafePage}
-          totalPages={caborMaxPage}
-          total={filteredCaborList.length}
-          pageSize={PAGE_SIZE}
-          noun="cabor"
-          onPageChange={setCaborPage}
-        />
-      </Card>
+          <Pagination
+            page={caborSafePage}
+            totalPages={caborMaxPage}
+            total={filteredCaborList.length}
+            pageSize={PAGE_SIZE}
+            noun="cabang olahraga"
+            onPageChange={setCaborPage}
+          />
+        </Card>
       )}
 
       {/* Input Prestasi Modal */}
@@ -1391,20 +1394,20 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
                 {selAtletObj && (
                   <div className="md:col-span-2">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      {/* Dropdown Cabor — menampilkan cabor dari atlet yang dipilih */}
+                      {/* Dropdown Cabang Olahraga — menampilkan cabang olahraga dari atlet yang dipilih */}
                       <div>
                         <FormSelect
-                          label="Cabor"
+                          label="Cabang Olahraga"
                           value={selCaborNama}
                           options={selCaborNama ? [selCaborNama] : []}
-                          onSelect={() => {}}
+                          onSelect={() => { }}
                         />
                       </div>
-                      {/* Dropdown Cabang Cabor — hanya muncul jika cabor punya cabang */}
+                      {/* Dropdown Nomor Pertandingan — hanya muncul jika cabang olahraga punya nomor pertandingan */}
                       {caborHasCabang ? (
                         <div>
                           <FormSelect
-                            label="Cabang Cabor"
+                            label="Nomor Pertandingan"
                             required
                             value={selectedCabang}
                             options={[CABANG_PLACEHOLDER, ...cabangOptions]}
@@ -1413,7 +1416,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
                         </div>
                       ) : (
                         <div className="flex items-end text-xs text-gray-400 font-medium pb-2.5">
-                          Cabor ini belum memiliki cabang.
+                          Cabang olahraga ini belum memiliki nomor pertandingan.
                         </div>
                       )}
                     </div>
@@ -1525,7 +1528,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
 
               <div className="border-t border-gray-100 pt-4">
                 <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                  Cabang Cabor <span className="text-gray-400 font-medium normal-case">(opsional — bisa lebih dari satu)</span>
+                  Nomor Pertandingan <span className="text-gray-400 font-medium normal-case">(opsional — bisa lebih dari satu)</span>
                 </label>
 
                 <div className="space-y-2 mb-3">
@@ -1552,20 +1555,20 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
                           <button
                             type="button"
                             onClick={() => saveEditCabang(cab)}
-                            title="Simpan cabang"
+                            title="Simpan nomor pertandingan"
                             className="text-emerald-600 hover:bg-emerald-50 p-1.5 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
                           >
                             <Check className="w-4 h-4" />
                           </button>
                           <Button
-                          type="button"
-                          onClick={cancelEditCabang}
-                          variant="ghost"
-                          size="icon-sm"
-                          title="Batal"
-                        >
-                          <X className="w-4 h-4" />
-                        </Button>
+                            type="button"
+                            onClick={cancelEditCabang}
+                            variant="ghost"
+                            size="icon-sm"
+                            title="Batal"
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
                         </div>
                       ) : (
                         <>
@@ -1574,7 +1577,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
                             <button
                               type="button"
                               onClick={() => startEditCabang(cab)}
-                              title="Edit nama cabang"
+                              title="Edit nama nomor pertandingan"
                               className="text-gray-400 hover:text-blue-600 hover:bg-blue-50 p-1.5 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
                             >
                               <Pencil className="w-4 h-4" />
@@ -1582,7 +1585,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
                             <button
                               type="button"
                               onClick={() => removeCabang(cab)}
-                              title="Hapus cabang"
+                              title="Hapus nomor pertandingan"
                               className="text-gray-400 hover:text-[#b91c1c] hover:bg-red-50 p-1.5 rounded-lg transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
                             >
                               <X className="w-4 h-4" />
@@ -1596,10 +1599,10 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
                     ? cabangList.filter(c => c.cabor_id === editingCabor.id).length
                     : tempCabangNames.length
                   ) === 0 && (
-                    <p className="text-xs text-gray-400">
-                      {editingCabor ? 'Belum ada cabang untuk cabor ini.' : 'Belum ada cabang ditambahkan.'}
-                    </p>
-                  )}
+                      <p className="text-xs text-gray-400">
+                        {editingCabor ? 'Belum ada nomor pertandingan untuk cabang olahraga ini.' : 'Belum ada nomor pertandingan ditambahkan.'}
+                      </p>
+                    )}
                 </div>
 
                 <div className="flex gap-2">
@@ -1647,7 +1650,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
                 className="hover:shadow-lg hover:shadow-primary/30 hover:scale-105"
               >
                 {caborSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                <span>{caborSaving ? 'Menyimpan...' : editingCabor ? 'Simpan Perubahan' : 'Simpan Cabor'}</span>
+                <span>{caborSaving ? 'Menyimpan...' : editingCabor ? 'Simpan Perubahan' : 'Simpan Cabang Olahraga'}</span>
               </Button>
             </div>
           </div>
@@ -1804,22 +1807,12 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
               </div>
 
               <div>
-                {isRegionalAdmin ? (
-                  <>
-                    <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Asal Kabupaten / Kota</label>
-                    <div className="px-3.5 py-2.5 bg-slate-100 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-[#b91c1c]" />
-                      {userRegion}
-                    </div>
-                  </>
-                ) : (
-                  <FormSelect
-                    label="Asal Kabupaten / Kota"
-                    value={newAtletDaerah}
-                    options={MOCK_REGIONS.map(r => r.kabupaten_kota)}
-                    onSelect={setNewAtletDaerah}
-                  />
-                )}
+                <FormSelect
+                  label="Asal Kabupaten / Kota"
+                  value={newAtletDaerah}
+                  options={MOCK_REGIONS.map(r => r.kabupaten_kota)}
+                  onSelect={setNewAtletDaerah}
+                />
               </div>
 
               <div>
@@ -1861,8 +1854,19 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
 
       {/* Lihat Detail Atlet Modal — biodata + riwayat prestasi (desain kartu profil) */}
       {viewingAtlet && mounted && createPortal(
-        <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-[28px] max-w-6xl w-full max-h-[85vh] overflow-y-auto shadow-2xl">
+        <div
+          onClick={closeViewAtlet}
+          className={`fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 ${
+            closingViewingAtlet ? 'animate-modal-backdrop-out' : 'animate-modal-backdrop-in'
+          }`}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`bg-white rounded-[28px] max-w-6xl w-full max-h-[85vh] overflow-hidden flex flex-col shadow-2xl will-change-transform ${
+              closingViewingAtlet ? 'animate-modal-zoom-exit' : 'animate-modal-zoom-out'
+            }`}
+          >
+            <div className="flex-1 min-h-0 overflow-y-auto scrollbar-modal">
             {/* Cover gradasi halus — tombol tutup di dalamnya agar ikut ter-scroll */}
             <div
               className="relative h-32 sm:h-40"
@@ -1872,7 +1876,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
               }}
             >
               <button
-                onClick={() => setViewingAtlet(null)}
+                onClick={closeViewAtlet}
                 className="absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-white/90 border border-gray-200 flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-white transition-all duration-300 ease-out hover:shadow-lg hover:shadow-black/10 hover:scale-105"
               >
                 <X className="w-5 h-5" />
@@ -1912,7 +1916,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
                         .filter(Boolean)
                         .join(', ') || '-',
                     },
-                    { label: 'Cabor', value: caborList.find(c => c.id === viewingAtlet.cabor_id)?.nama_cabor || 'Unknown' },
+                    { label: 'Cabang Olahraga', value: caborList.find(c => c.id === viewingAtlet.cabor_id)?.nama_cabor || 'Unknown' },
                     { label: 'Daerah', value: viewingAtlet.kabupaten_kota || '-' },
                     { label: 'NIK', value: viewingAtlet.nik || '-' },
                     { label: 'No. HP', value: viewingAtlet.no_hp || '-' },
@@ -1981,6 +1985,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
                 </div>
               </div>
             </div>
+            </div>
           </div>
         </div>,
         document.body
@@ -1990,7 +1995,7 @@ export default function AthletesPage({ section = 'prestasi' }: { section?: Athle
       <ConfirmDeleteModal
         open={deleteTarget !== null}
         title={deleteTarget
-          ? `Hapus ${deleteTarget.entity === 'prestasi' ? 'Prestasi' : deleteTarget.entity === 'atlet' ? 'Atlet' : 'Cabor'}`
+          ? `Hapus ${deleteTarget.entity === 'prestasi' ? 'Prestasi' : deleteTarget.entity === 'atlet' ? 'Atlet' : 'Cabang Olahraga'}`
           : ''}
         description={deleteTarget?.description ?? ''}
         impact={deleteImpact}

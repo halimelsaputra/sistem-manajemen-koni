@@ -137,6 +137,47 @@ body {
   animation: fade-in 0.2s ease-out forwards;
 }
 
+@keyframes modal-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes modal-backdrop-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes modal-zoom-out {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes modal-zoom-exit {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+.animate-modal-backdrop-in {
+  animation: modal-backdrop-in 0.2s ease-out forwards;
+}
+.animate-modal-backdrop-out {
+  animation: modal-backdrop-out 0.18s ease-in forwards;
+}
+.animate-modal-zoom-out {
+  animation: modal-zoom-out 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.animate-modal-zoom-exit {
+  animation: modal-zoom-exit 0.18s ease-in forwards;
+}
+
 /* Hide scrollbar completely — cross-browser */
 .scrollbar-hide {
   scrollbar-width: none; /* Firefox */
@@ -159,6 +200,29 @@ body {
 .scrollbar-thin::-webkit-scrollbar-thumb {
   background-color: #d1d5db;
   border-radius: 3px;
+}
+
+/* Scrollbar rapi di dalam kotak popup rounded agar tidak memotong sudut */
+.scrollbar-modal {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-gutter: stable;
+}
+.scrollbar-modal::-webkit-scrollbar {
+  width: 10px;
+}
+.scrollbar-modal::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 18px 0;
+}
+.scrollbar-modal::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 9999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+.scrollbar-modal::-webkit-scrollbar-thumb:hover {
+  background-color: #94a3b8;
 }
 
 /* Fade indicator for scrollable containers */
