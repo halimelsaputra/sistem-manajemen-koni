@@ -3,7 +3,7 @@
 Sistem manajemen data terpusat untuk **Komite Olahraga Nasional Indonesia (KONI) Provinsi Aceh**. Mengelola data atlet, prestasi, cabang olahraga, kepengurusan (SK), dan dashboard analitik dengan sistem multi-peran (Super Admin + 23 Admin Wilayah).
 
 **Repo:** https://github.com/halimelsaputra/sistem-manajemen-koni.git
-**Produksi: https://sistem-manajemen-koni.vercel.app](https://sistem-manajemen-koni-nbrt.vercel.app
+**Produksi: https://sistem-manajemen-koni-nbrt.vercel.app
 
 ---
 
